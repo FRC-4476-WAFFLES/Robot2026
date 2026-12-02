@@ -17,6 +17,7 @@ import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.geometry.Transform2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
 import frc.robot.RobotContainer;
+import frc.robot.RobotState;
 import frc.robot.commands.drive.AutoPath;
 import frc.robot.data.Constants.CodeConstants;
 import frc.robot.utils.vendor.BlueRelativeTarget;
@@ -66,6 +67,9 @@ public class AutoVisualizer {
         }
       }
 
+      // Same per-target speed cap DriveToPose applies, so slow pickup legs draw the
+      // shape they drive.
+      RobotState.setAutopilotMaxVelocity(targets.get(targetIndex).getMaxVelocity());
       APResult output = RobotContainer.state.autopilot().calculate(simulatedRobotPose, lastOutput,
           targets.get(targetIndex).getFieldRelative());
 
@@ -89,6 +93,7 @@ public class AutoVisualizer {
       }
     }
 
+    RobotState.resetAutopilotConstraints();
     return poseList;
   }
 
