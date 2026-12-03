@@ -29,6 +29,14 @@ import frc.robot.data.Constants.CodeConstants;
 import frc.robot.utils.vendor.BlueRelativeTarget;
 
 public class DriveToPose {
+  /**
+   * Angular acceleration autos have actually run at. The profile used to be built
+   * with the rotation-rate cap in the acceleration slot, which made this 20
+   * rad/s^2 for every 2026 auto whatever ANGLE_MAX_ACCELERATION said. Kept at
+   * that value so fixing the argument order doesn't change how the robot turns.
+   */
+  private static final double AUTO_ANGLE_MAX_ACCELERATION = 20.0;
+
   protected Command cmd;
   private double prevTime = 0;
   private double lastMaxAngularVelocityConstraint = 0;
@@ -80,7 +88,7 @@ public class DriveToPose {
 
       if (lastMaxAngularVelocityConstraint != blueTarget.getMaxRotationRate()) {
         angleController.setConstraints(
-            new TrapezoidProfile.Constraints(DriveCommands.ANGLE_MAX_VELOCITY, blueTarget.getMaxRotationRate()));
+            new TrapezoidProfile.Constraints(blueTarget.getMaxRotationRate(), AUTO_ANGLE_MAX_ACCELERATION));
         lastMaxAngularVelocityConstraint = blueTarget.getMaxRotationRate();
       }
 

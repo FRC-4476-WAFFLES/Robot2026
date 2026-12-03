@@ -102,8 +102,10 @@ public class Adaptable extends AdaptableBase {
 
   private final AutoSegmentChooser secondAttackDepthChooser = new AutoSegmentChooser(
       autoClass + "/Second Attack Depth")
-      .addOption("BLOCKER", new Blocker())
+      // The first option is the default. BLOCKER never leaves the neutral zone,
+      // so it has to be picked on purpose.
       .addOption("Normal", new NormalAttack())
+      .addOption("BLOCKER", new Blocker())
       .addOption("Deep", new DeepAttack())
       // .addOption("SuperDeep", new SuperDeepAttack())
       // .addOption("Spatula", new Spatula())
@@ -154,7 +156,7 @@ public class Adaptable extends AdaptableBase {
     AutoPath firstPass = new AutoPath(allFirstPassTargets.toArray(new BlueRelativeTarget[0]))
         .withMirroring(pathMirrored);
 
-    boolean blockerAuto = secondAttackDepthChooser.getName() == "BLOCKER";
+    boolean blockerAuto = secondAttackDepthChooser.get().orElse(null) instanceof Blocker;
 
     if (blockerAuto) {
       firstSweepChooser.getTargets().ifPresent(firstAttackTargets::addAll);
@@ -250,8 +252,8 @@ public class Adaptable extends AdaptableBase {
     if (!immediate) {
       var fullPath = new ArrayList<>(Arrays.asList(firstPass.getTargets()));
       if (goToCenter) {
-        fullPath.add(shootingCenter);
-        fullPath.add(turnShootLeft0);
+        fullPath.add(shootingCenter.withMirroring(pathMirrored));
+        fullPath.add(turnShootLeft1.withMirroring(pathMirrored));
       }
       if (!blockerAuto) {
         fullPath.addAll(Arrays.asList(secondPass.getTargets()));

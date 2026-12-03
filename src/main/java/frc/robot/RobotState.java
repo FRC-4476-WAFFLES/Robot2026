@@ -158,20 +158,15 @@ public class RobotState {
   private ChassisSpeeds autopilotCommandedSpeeds = new ChassisSpeeds();
   private double lastOdometryTimestamp = 0;
 
-  private static final APConstraints autopilotConstraints = new APConstraints()
-      .withVelocity(CodeConstants.AUTO_MAX_SPEED)
-      .withAcceleration(CodeConstants.AUTO_MAX_ACCEL)
-      .withJerk(CodeConstants.AUTO_MAX_JERK);
-  // Why doesn't APConstraints have getters?? Didn't bother subclassing to add
-  // them.
   @Getter
-  private static double autopilotVelocityConstraint = Double.MAX_VALUE;
+  private static double autopilotVelocityConstraint = CodeConstants.AUTO_MAX_SPEED;
   @Getter
-  private static double autopilotAccelerationConstraint = Double.MAX_VALUE;
+  private static double autopilotAccelerationConstraint = CodeConstants.AUTO_MAX_ACCEL;
   @Getter
-  private static double autopilotJerkConstraint = Double.MAX_VALUE;
+  private static double autopilotJerkConstraint = CodeConstants.AUTO_MAX_JERK;
 
-  private static final APProfile autopilotProfile = new APProfile(autopilotConstraints)
+  private static final APProfile autopilotProfile = new APProfile(new APConstraints(
+      autopilotVelocityConstraint, autopilotAccelerationConstraint, autopilotJerkConstraint))
       .withErrorXY(CodeConstants.AUTO_POSITION_TOLERANCE_PRECISE)
       .withErrorTheta(CodeConstants.AUTO_ANGLE_TOLERANCE_PRECISE)
       .withBeelineRadius(Centimeters.of(8));
@@ -179,24 +174,35 @@ public class RobotState {
   private Autopilot autopilot = new Autopilot(autopilotProfile);
 
   public static void resetAutopilotConstraints() {
-    autopilotConstraints.withVelocity(CodeConstants.AUTO_MAX_SPEED);
-    autopilotConstraints.withAcceleration(CodeConstants.AUTO_MAX_ACCEL);
-    autopilotConstraints.withJerk(CodeConstants.AUTO_MAX_JERK);
+    setAutopilotConstraints(CodeConstants.AUTO_MAX_SPEED, CodeConstants.AUTO_MAX_ACCEL, CodeConstants.AUTO_MAX_JERK);
   }
 
   public static void setAutopilotMaxVelocity(double velocity) {
-    autopilotConstraints.withVelocity(velocity);
-    autopilotVelocityConstraint = velocity;
+    setAutopilotConstraints(velocity, autopilotAccelerationConstraint, autopilotJerkConstraint);
   }
 
   public static void setAutopilotMaxJerk(double jerk) {
-    autopilotConstraints.withJerk(jerk);
-    autopilotJerkConstraint = jerk;
+    setAutopilotConstraints(autopilotVelocityConstraint, autopilotAccelerationConstraint, jerk);
   }
 
   public static void setAutopilotMaxAcceleration(double acceleration) {
-    autopilotConstraints.withAcceleration(acceleration);
+    setAutopilotConstraints(autopilotVelocityConstraint, acceleration, autopilotJerkConstraint);
+  }
+
+  /**
+   * APConstraints is immutable from Autopilot 1.6 and precomputes its braking
+   * curve, so a change means a new one. Only built when a value changes,
+   * because DriveToPose sets these every loop.
+   */
+  private static void setAutopilotConstraints(double velocity, double acceleration, double jerk) {
+    if (velocity == autopilotVelocityConstraint && acceleration == autopilotAccelerationConstraint
+        && jerk == autopilotJerkConstraint) {
+      return;
+    }
+    autopilotVelocityConstraint = velocity;
     autopilotAccelerationConstraint = acceleration;
+    autopilotJerkConstraint = jerk;
+    autopilotProfile.withConstraints(new APConstraints(velocity, acceleration, jerk));
   }
 
   public Autopilot autopilot() {
