@@ -168,9 +168,10 @@ public class Adaptable extends AdaptableBase {
       // Make permanent blocker auto
       collectBalls = Commands.sequence(
           blockPath.follow(),
-          DriveCommands.autoToTarget(new Blocker().getTargets().get(0)),
+          DriveCommands.autoToTarget(new Blocker().getTargets().get(0).withMirroring(pathMirrored)),
           Commands.parallel(
-              DriveCommands.autoToTarget(new Blocker().getTargets().get(1)).repeatedly() // never end
+              DriveCommands.autoToTarget(new Blocker().getTargets().get(1).withMirroring(pathMirrored))
+                  .repeatedly() // never end
           )
       );
 
