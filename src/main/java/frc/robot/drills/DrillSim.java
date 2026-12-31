@@ -148,7 +148,7 @@ public final class DrillSim {
     }
     Translation2d velocity = SimRobot.getVelocity();
     DrillRun.Frame frame = new DrillRun.Frame(side(SimRobot.getPose().getTranslation()),
-        red ? velocity.unaryMinus() : velocity, RobotContainer.simState.getFuelCount(), hub().getScore(), landed(),
+        red ? velocity.unaryMinus() : velocity, RobotContainer.simState.getFuelCount(), hub().getScore(), landed(red),
         SimField.isTouching());
     if (run.update(dt, frame)) {
       layOut(run.stage(), red);
@@ -183,10 +183,11 @@ public final class DrillSim {
     return red ? FuelSim.Hub.RED_HUB : FuelSim.Hub.BLUE_HUB;
   }
 
-  /** Balls lying in your own alliance zone. */
-  private int landed() {
+  /** Balls in your own alliance zone at any height, so a bounce is not a new arrival. */
+  static int landed(boolean red) {
     return (int) FuelSim.getInstance().getFuelPositions().stream()
-        .filter(p -> p.getZ() < 0.3 && side(p.toTranslation2d()).getX() < FieldConstants.LinesVertical.allianceZone)
+        .map(Translation3d::toTranslation2d)
+        .filter(p -> (red ? FlippingUtil.flipFieldPosition(p) : p).getX() < FieldConstants.LinesVertical.allianceZone)
         .count();
   }
 

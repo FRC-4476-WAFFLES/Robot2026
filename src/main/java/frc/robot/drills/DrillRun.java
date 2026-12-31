@@ -30,7 +30,7 @@ public final class DrillRun {
    *
    * @param fuel balls collected since the robot booted
    * @param scored balls in the hub since the robot booted
-   * @param landed balls lying in your own alliance zone right now
+   * @param landed balls in your own alliance zone right now
    */
   public record Frame(
       Translation2d robot,

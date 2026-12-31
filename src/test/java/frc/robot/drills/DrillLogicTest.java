@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import edu.wpi.first.math.geometry.Translation2d;
+import edu.wpi.first.math.geometry.Translation3d;
+import frc.robot.utils.vendor.FuelSim;
 
 class DrillLogicTest {
   private static DrillRun.Frame frame(Translation2d at, Translation2d velocity, int fuel, int scored, boolean touch) {
@@ -47,6 +49,22 @@ class DrillLogicTest {
     assertTrue(run.splits().isEmpty(), "only 7 were passed");
     run.update(1, new DrillRun.Frame(middle, Translation2d.kZero, 0, 0, 28, false));
     assertEquals(1, run.splits().size());
+  }
+
+  @Test
+  void aBouncingPassCountsOnce() {
+    FuelSim fuel = FuelSim.getInstance();
+    fuel.clearFuel();
+    DrillRun run = new DrillRun(Drill.PASSING);
+    Translation2d middle = new Translation2d(7.5, 2);
+    run.update(0.02, new DrillRun.Frame(middle, Translation2d.kZero, 0, 0, 0, false));
+    fuel.spawnFuel(new Translation3d(2, 2, 1.5), Translation3d.kZero);
+    for (int i = 0; i < 200; i++) {
+      fuel.stepSim();
+      run.update(0.02, new DrillRun.Frame(middle, Translation2d.kZero, 0, 0, DrillSim.landed(false), false));
+    }
+    fuel.clearFuel();
+    assertTrue(run.instruction().contains(" 1 / "), run.instruction());
   }
 
   @Test
