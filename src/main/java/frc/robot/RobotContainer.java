@@ -712,7 +712,7 @@ public class RobotContainer {
         PhysicalConstants.FULL_LENGTH.div(2).plus(Inches.of(7)).in(Meters),
         -PhysicalConstants.FULL_WIDTH.div(2).in(Meters),
         PhysicalConstants.FULL_WIDTH.div(2).in(Meters),
-        () -> state.getExpanderState() == ExpanderState.EXTENDED,
+        () -> state.getExpanderState() == ExpanderState.INTAKING,
         simState::simIntake);
 
     instance.start();

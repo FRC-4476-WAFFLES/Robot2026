@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Driver drills</title>
+<style>
+  :root { color-scheme: dark; font: 15px system-ui, sans-serif; }
+  body { margin: 0; background: #111418; color: #e8eaed; display: flex; flex-wrap: wrap; gap: 16px; padding: 12px; }
+  canvas { background: #1b2027; border-radius: 8px; height: calc(100vh - 24px); max-width: 100%; object-fit: contain; }
+  main { flex: 1 1 320px; max-width: 520px; }
+  input, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #444c56; background: #222831; color: inherit; }
+  button { cursor: pointer; }
+  #clock { font-size: 56px; font-variant-numeric: tabular-nums; margin: 8px 0 0; }
+  #status { min-height: 1.4em; font-size: 18px; }
+  #pad { color: #f0b849; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { text-align: left; padding: 6px 4px; border-top: 1px solid #2d333b; vertical-align: top; }
+  tr.next { background: #1f3550; }
+  small { color: #9aa4af; }
+</style>
+</head>
+<body>
+<canvas id="field" role="img" aria-label="Top-down view of the field, your end at the bottom"></canvas>
+<main>
+  <label>Driver <input id="driver" list="drivers" maxlength="24" placeholder="Your name"></label>
+  <datalist id="drivers"></datalist>
+  <button id="stop">Stop (Esc)</button>
+  <p id="pad" role="status">No controller yet. Plug it in and press a button on it.</p>
+  <p id="clock">0.00</p>
+  <p id="status" aria-live="polite">Pick a drill, or just drive around.</p>
+  <table>
+    <thead><tr><th>Drill</th><th>Score</th><th>Last runs (s)</th><th></th></tr></thead>
+    <tbody id="skills"></tbody>
+  </table>
+  <p><small>Score is the target time divided by your last 3 runs, out of 100. The blue row is what to practice next.</small></p>
+  <p><small>Same buttons as the robot: left stick drive, right stick turn, Start reset heading, A intake out or in,
+    left trigger intake, right trigger shoot, bumpers per the robot code. A second controller is the operator's.</small></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const post = (path, body) => fetch(path, { method: 'POST', headers: { 'X-Drills': '1' }, body });
+let setup, last = {}, wasRunning = false, sending = false;
+
+function readPads() {
+  const pads = [...navigator.getGamepads()].filter(Boolean).slice(0, 2);
+  $('pad').textContent = !pads.length ? 'No controller yet. Plug it in and press a button on it.'
+    : pads.some(p => p.mapping !== 'standard') ? 'This controller has an unusual layout, so buttons may be wrong. Use an Xbox controller.' : '';
+  return pads.map(p => {
+    const b = i => p.buttons[i] ? p.buttons[i].value : 0;
+    const axes = [p.axes[0], p.axes[1], b(6), b(7), p.axes[2], p.axes[3]].map(v => (v || 0).toFixed(3));
+    const bits = [0, 1, 2, 3, 4, 5, 8, 9, 10, 11].reduce((m, from, to) => m | (p.buttons[from]?.pressed ? 1 << to : 0), 0);
+    const up = b(12), down = b(13), left = b(14), right = b(15);
+    const pov = up ? (right ? 45 : left ? 315 : 0) : down ? (right ? 135 : left ? 225 : 180) : right ? 90 : left ? 270 : -1;
+    return `${axes.join(',')};${bits};${pov}`;
+  }).join('\n');
+}
+
+async function tick() {
+  if (sending) return;
+  sending = true;
+  try {
+    last = await (await post('/input', readPads())).json();
+    show();
+  } catch (e) {
+    $('status').textContent = 'The simulator is not running.';
+  } finally {
+    sending = false;
+  }
+}
+
+function show() {
+  const running = !!last.drill;
+  $('clock').textContent = running ? (last.countdown > 0 ? Math.ceil(last.countdown) : (last.time + last.penalty).toFixed(2))
+    : $('clock').textContent;
+  const text = running ? (last.countdown > 0 ? 'Get ready' : last.instruction + (last.penalty ? ` (+${last.penalty} s penalty)` : ''))
+    : last.message || 'Pick a drill, or just drive around.';
+  if ($('status').textContent !== text) $('status').textContent = text;
+  if (wasRunning && !running) loadResults();
+  wasRunning = running;
+  draw();
+}
+
+async function loadResults() {
+  const data = await (await fetch('/results?driver=' + encodeURIComponent($('driver').value))).json();
+  $('drivers').replaceChildren(...data.drivers.map(name => new Option(name)));
+  $('skills').replaceChildren(...data.skills.map(s => {
+    const row = document.createElement('tr');
+    if (s.drill === data.suggest) row.className = 'next';
+    const cell = (text, sub) => {
+      const td = row.insertCell();
+      td.textContent = text;
+      if (sub) td.appendChild(Object.assign(document.createElement('small'), { textContent: sub, style: 'display:block' }));
+      return td;
+    };
+    cell(s.title, s.drill === data.suggest ? `${s.skill}. ${s.tip}` : s.skill);
+    cell(s.score ?? 'not run').style.whiteSpace = 'nowrap';
+    cell(s.recent.map(t => t.toFixed(1)).join(', '), s.best === null ? '' : `best ${s.best.toFixed(2)}`);
+    const button = Object.assign(document.createElement('button'), { textContent: 'Start' });
+    button.onclick = () => {
+      button.blur();
+      localStorage.driver = $('driver').value;
+      post('/command', `start|${s.drill}|${$('driver').value}`);
+    };
+    row.insertCell().appendChild(button);
+    return row;
+  }));
+}
+
+// Your driver station is at the bottom: field +x is up the screen and +y is left.
+function draw() {
+  if (!setup || !last.robot) return;
+  const canvas = $('field'), c = canvas.getContext('2d'), s = 70;
+  const px = y => (setup.width - y) * s, py = x => (setup.length - x) * s;
+  const box = ([x0, x1, y0, y1], color) => { c.fillStyle = color; c.fillRect(px(y1), py(x1), (y1 - y0) * s, (x1 - x0) * s); };
+  const circle = (x, y, r, color) => { c.fillStyle = color; c.beginPath(); c.arc(px(y), py(x), r * s, 0, 7); c.fill(); };
+  c.clearRect(0, 0, canvas.width, canvas.height);
+  box([0, 4.06, 0, setup.width], '#1d2d47');
+  box([setup.length / 2 - 0.03, setup.length / 2 + 0.03, 0, setup.width], '#3a424c');
+  setup.bumps.forEach(b => box(b, '#6b5a2e'));
+  setup.obstacles.forEach(b => box(b, '#8a939e'));
+  if (last.gate) circle(last.gate[0], last.gate[1], last.gate[2], '#2f9e5a');
+  last.balls.forEach(([x, y]) => circle(x, y, 0.075, '#f2d022'));
+  const [x, y, heading] = last.robot;
+  c.save();
+  c.translate(px(y), py(x));
+  c.rotate(-heading);
+  c.fillStyle = '#4c8bf5';
+  c.fillRect(-0.45 * s, -0.45 * s, 0.9 * s, 0.9 * s);
+  c.fillStyle = last.intakeOut ? '#f2d022' : '#e8eaed';
+  c.fillRect(-0.4 * s, -(last.intakeOut ? 0.75 : 0.45) * s, 0.8 * s, (last.intakeOut ? 0.3 : 0.1) * s);
+  c.restore();
+  if (last.defender) circle(last.defender[0], last.defender[1], last.defender[2], '#d9534f');
+}
+
+(async () => {
+  setup = await (await fetch('/setup')).json();
+  Object.assign($('field'), { width: setup.width * 70, height: setup.length * 70 });
+  $('driver').value = localStorage.driver || '';
+  // Not onchange: that fires on the click into Start and replaces the button before the click lands.
+  $('driver').oninput = loadResults;
+  $('stop').onclick = () => post('/command', 'stop');
+  addEventListener('keydown', e => { if (e.key === 'Escape') post('/command', 'stop'); });
+  await loadResults();
+  setInterval(tick, 20);
+})();
+</script>
+</body>
+</html>

@@ -139,6 +139,10 @@ public class SimState {
     return Pose2d.kZero;
   }
 
+  public int getFuelCount() {
+    return fuelCount;
+  }
+
   public void simIntake() {
     fuelCount++;
   }
