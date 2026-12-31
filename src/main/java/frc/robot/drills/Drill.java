@@ -54,12 +54,24 @@ public enum Drill {
       18,
       "Fake one way, then go the other. Spin off contact.",
       pose(6.0, 4.0),
-      gates(at(10.8, 6.0), at(6.0, 2.0), at(10.8, 2.0), at(6.0, 6.0), at(10.8, 4.0)));
+      gates(at(10.8, 6.0), at(6.0, 2.0), at(10.8, 2.0), at(6.0, 6.0), at(10.8, 4.0))),
+  PASSING(
+      "Passing",
+      "Feeding our side",
+      20,
+      "Hold right trigger in the middle of the field. Keep it held while you reposition.",
+      pose(7.5, 2.0),
+      List.of(new Stage.Pass(8), new Stage.Gate(at(7.5, 6.0)), new Stage.Pass(8)));
 
   /** One thing to get done before the next one starts. */
   public sealed interface Stage {
     record Gate(
         Translation2d center
+    ) implements Stage {}
+
+    /** Balls shot from the middle of the field that come down in your own alliance zone. */
+    record Pass(
+        int count
     ) implements Stage {}
 
     record Collect(

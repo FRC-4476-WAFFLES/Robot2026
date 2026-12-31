@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pathplanner.lib.util.FlippingUtil;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
@@ -67,6 +68,8 @@ public final class DrillSim {
   private String driver = "";
   private String message = "";
   private double countdown;
+  /** Which side is being practised. Drills are written for blue and turned round for red. */
+  private boolean red = false;
 
   public static DrillSim start(int port) {
     return new DrillSim(port, Filesystem.getOperatingDirectory().toPath().resolve("drill-results.csv"));
@@ -131,7 +134,7 @@ public final class DrillSim {
       apply(joystick, locked || joystick >= current.size() ? RELEASED : current.get(joystick));
     }
     DriverStationSim.setDsAttached(true);
-    DriverStationSim.setAllianceStationId(AllianceStationID.Blue1);
+    DriverStationSim.setAllianceStationId(red ? AllianceStationID.Red1 : AllianceStationID.Blue1);
     DriverStationSim.setEnabled(connected);
     DriverStationSim.notifyNewData();
 
@@ -143,14 +146,15 @@ public final class DrillSim {
       countdown -= dt;
       return;
     }
-    DrillRun.Frame frame = new DrillRun.Frame(SimRobot.getPose().getTranslation(), SimRobot.getVelocity(),
-        RobotContainer.simState.getFuelCount(),
-        FuelSim.Hub.BLUE_HUB.getScore(), SimField.isTouching());
+    Translation2d velocity = SimRobot.getVelocity();
+    DrillRun.Frame frame = new DrillRun.Frame(side(SimRobot.getPose().getTranslation()),
+        red ? velocity.unaryMinus() : velocity, RobotContainer.simState.getFuelCount(), hub().getScore(), landed(),
+        SimField.isTouching());
     if (run.update(dt, frame)) {
-      layOut(run.stage());
+      layOut(run.stage(), red);
     }
     if (run.done()) {
-      results.add(driver, run.drill, run.seconds(), run.penalty());
+      results.add(driver, run.drill, run.seconds(), run.penalty(), run.splits());
       message = String.format("%s: %.2f s", run.drill.title, run.seconds() + run.penalty());
       run = null;
     } else if (run.seconds() > GIVE_UP_SECONDS) {
@@ -160,24 +164,41 @@ public final class DrillSim {
   }
 
   /** Puts down a collect stage's balls, sweeping up the last pile so it can't count again. */
-  static void layOut(Drill.Stage stage) {
+  static void layOut(Drill.Stage stage, boolean red) {
     if (stage instanceof Drill.Stage.Collect collect) {
       FuelSim.getInstance().clearFuel();
-      for (Translation2d ball : collect.spawn()) {
+      for (Translation2d spot : collect.spawn()) {
+        Translation2d ball = red ? FlippingUtil.flipFieldPosition(spot) : spot;
         FuelSim.getInstance().spawnFuel(new Translation3d(ball.getX(), ball.getY(), 0.075), Translation3d.kZero);
       }
     }
   }
 
-  /** {@code start|DRILL|driver name}, or {@code stop}. */
+  /** Turns a position round for red, either way. */
+  private Translation2d side(Translation2d position) {
+    return red ? FlippingUtil.flipFieldPosition(position) : position;
+  }
+
+  private FuelSim.Hub hub() {
+    return red ? FuelSim.Hub.RED_HUB : FuelSim.Hub.BLUE_HUB;
+  }
+
+  /** Balls lying in your own alliance zone. */
+  private int landed() {
+    return (int) FuelSim.getInstance().getFuelPositions().stream()
+        .filter(p -> p.getZ() < 0.3 && side(p.toTranslation2d()).getX() < FieldConstants.LinesVertical.allianceZone)
+        .count();
+  }
+
+  /** {@code start|DRILL|BLUE or RED|driver name}, or {@code stop}. */
   private void handleCommand(String command) {
-    String[] parts = command.split("\\|", 3);
+    String[] parts = command.split("\\|", 4);
     if (parts[0].equals("stop")) {
       run = null;
       message = "Stopped. Not saved.";
       return;
     }
-    String name = parts.length == 3 ? DrillResults.cleanName(parts[2]) : "";
+    String name = parts.length == 4 ? DrillResults.cleanName(parts[3]) : "";
     if (!parts[0].equals("start") || name.isEmpty()) {
       message = "Type your name first.";
       return;
@@ -189,12 +210,13 @@ public final class DrillSim {
       return;
     }
     driver = name;
+    red = parts[2].equals("RED");
     run = new DrillRun(drill);
     countdown = COUNTDOWN_SECONDS;
     message = "";
     FuelSim.getInstance().clearFuel();
-    layOut(run.stage());
-    RobotContainer.drive.setPose(drill.start);
+    layOut(run.stage(), red);
+    RobotContainer.drive.setPose(red ? FlippingUtil.flipFieldPose(drill.start) : drill.start);
   }
 
   private static void apply(int joystick, Pad pad) {
@@ -230,7 +252,8 @@ public final class DrillSim {
     out.put("intakeOut", !RobotContainer.state.getExpanderState().name().equals("STOWED"));
     out.put("balls", FuelSim.getInstance().getFuelPositions().stream()
         .map(p -> new double[] { p.getX(), p.getY() }).toList());
-    out.put("score", FuelSim.Hub.BLUE_HUB.getScore());
+    out.put("score", hub().getScore());
+    out.put("red", red);
     out.put("connected", connected);
     out.put("message", message);
     if (run != null) {
@@ -240,11 +263,12 @@ public final class DrillSim {
       out.put("penalty", run.penalty());
       out.put("instruction", run.instruction());
       if (run.stage() instanceof Drill.Stage.Gate gate) {
-        out.put("gate", new double[] { gate.center().getX(), gate.center().getY(), DrillRun.GATE_RADIUS });
+        Translation2d center = side(gate.center());
+        out.put("gate", new double[] { center.getX(), center.getY(), DrillRun.GATE_RADIUS });
       }
       if (run.defender() != null) {
-        out.put("defender",
-            new double[] { run.defender().getX(), run.defender().getY(), DrillRun.DEFENDER_RADIUS });
+        Translation2d defender = side(run.defender());
+        out.put("defender", new double[] { defender.getX(), defender.getY(), DrillRun.DEFENDER_RADIUS });
       }
     }
     return toJson(out);
@@ -303,6 +327,7 @@ public final class DrillSim {
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("drivers", results.drivers());
     out.put("skills", results.skills(name));
+    out.put("lastRun", results.lastRun(name));
     out.put("suggest", results.suggest(name).name());
     return toJson(out);
   }

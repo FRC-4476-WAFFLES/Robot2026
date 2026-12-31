@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -14,7 +15,7 @@ import edu.wpi.first.math.geometry.Translation2d;
 
 class DrillLogicTest {
   private static DrillRun.Frame frame(Translation2d at, Translation2d velocity, int fuel, int scored, boolean touch) {
-    return new DrillRun.Frame(at, velocity, fuel, scored, touch);
+    return new DrillRun.Frame(at, velocity, fuel, scored, 0, touch);
   }
 
   @Test
@@ -30,6 +31,38 @@ class DrillLogicTest {
     }
     assertTrue(run.done());
     assertEquals(6, run.seconds());
+    assertEquals(4, run.splits().size());
+    assertEquals(new DrillRun.Split(3, 2), run.splits().get(0));
+    assertEquals(2, run.penalty(), "contact stays apart from the stage times");
+  }
+
+  @Test
+  void onlyBallsLandingWhileYouAreOutInTheMiddleCountAsPasses() {
+    DrillRun run = new DrillRun(Drill.PASSING);
+    Translation2d home = new Translation2d(2, 2);
+    Translation2d middle = new Translation2d(7.5, 2);
+    run.update(1, new DrillRun.Frame(home, Translation2d.kZero, 0, 0, 0, false));
+    run.update(1, new DrillRun.Frame(home, Translation2d.kZero, 0, 0, 20, false));
+    run.update(1, new DrillRun.Frame(middle, Translation2d.kZero, 0, 0, 27, false));
+    assertTrue(run.splits().isEmpty(), "only 7 were passed");
+    run.update(1, new DrillRun.Frame(middle, Translation2d.kZero, 0, 0, 28, false));
+    assertEquals(1, run.splits().size());
+  }
+
+  @Test
+  void stageTimesCompareWithTheDriversBestAndSurviveAReload(@TempDir Path dir) throws Exception {
+    Path file = dir.resolve("results.csv");
+    Files.writeString(file, "Sam,CROSSING,9.0,0.0,2026-01-01T00:00:00Z\n");
+    DrillResults results = new DrillResults(file);
+    results.add("Sam", Drill.CROSSING, 10, 0,
+        List.of(new DrillRun.Split(1, 0), new DrillRun.Split(2, 0), new DrillRun.Split(3, 0),
+            new DrillRun.Split(4, 0)));
+    results.add("Sam", Drill.CROSSING, 10, 2,
+        List.of(new DrillRun.Split(2, 2), new DrillRun.Split(1, 0), new DrillRun.Split(3, 0),
+            new DrillRun.Split(4, 0)));
+    var last = new DrillResults(file).lastRun("Sam");
+    assertEquals(new DrillResults.StageTime("1. gate", 2, 1, 2), last.stages().get(0));
+    assertEquals(new DrillResults.StageTime("2. gate", 1, 1, 0), last.stages().get(1));
   }
 
   @Test
@@ -60,9 +93,10 @@ class DrillLogicTest {
     DrillResults results = new DrillResults(file);
     assertEquals(Drill.SLALOM, results.suggest("Sam"));
     for (Drill drill : Drill.values()) {
-      results.add("Sam", drill, drill == Drill.PICKUP ? drill.targetSeconds * 2 : drill.targetSeconds, 0);
+      results.add("Sam", drill, drill == Drill.PICKUP ? drill.targetSeconds * 2 : drill.targetSeconds, 0,
+          List.of());
     }
-    results.add("Alex", Drill.SLALOM, 100, 0);
+    results.add("Alex", Drill.SLALOM, 100, 0, List.of());
     DrillResults reloaded = new DrillResults(file);
     assertEquals(Drill.PICKUP, reloaded.suggest("Sam"));
     assertEquals(50, reloaded.skills("Sam").get(Drill.PICKUP.ordinal()).score());
