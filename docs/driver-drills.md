@@ -1,0 +1,26 @@
+# Driver drills
+
+Timed drills for driving Leo at home. It's our real robot code running in the simulator, so the buttons do what they do on the robot. You need a laptop and an Xbox controller.
+
+## Setup (once)
+
+1. Install [WPILib 2026](https://docs.wpilib.org/en/stable/docs/zero-to-robot/step-2/wpilib-setup.html).
+2. Clone this repo.
+3. Mac or Linux only: change `org.gradle.java.home` in `gradle.properties` to where WPILib put its JDK (usually `~/wpilib/2026/jdk`). Don't commit that change.
+
+## Every time
+
+1. In the repo folder run `.\gradlew.bat simulateJava -Pdrills` (`./gradlew simulateJava -Pdrills` on Mac or Linux). The first time takes a few minutes and needs internet.
+2. When it's running, open http://localhost:5890 in Chrome or Edge.
+3. Plug in the controller and press any button on it.
+4. Type your name and hit Start on a drill. Keep the tab in front or the robot stops.
+5. Ctrl+C in the terminal when you're done.
+
+The blue row in the table is what to practice next. Drills you haven't run come first, then your weakest one.
+
+## Good to know
+
+- Times are saved to `drill-results.csv` in the repo folder, per computer. It isn't committed, so copy it off if you want to compare drivers.
+- The target times are guesses. Once we have real times, change them in [Drill.java](../src/main/java/frc/robot/drills/Drill.java).
+- The sim shooter never runs out of fuel, so the shooting drills don't check that you picked any up.
+- The sim is for learning paths and buttons. It won't feel exactly like the real robot, so still get real drive time.

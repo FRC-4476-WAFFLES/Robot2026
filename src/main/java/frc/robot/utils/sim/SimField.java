@@ -133,6 +133,7 @@ public final class SimField {
 
   private static boolean enabled = true;
   private static Pose3d robotPose3d = Pose3d.kZero;
+  private static boolean touching = false;
 
   private SimField() {}
 
@@ -147,6 +148,24 @@ public final class SimField {
    */
   public static void setEnabled(boolean value) {
     enabled = value;
+  }
+
+  /** Whether the robot was against a wall or an obstacle on the last update. */
+  public static boolean isTouching() {
+    return touching;
+  }
+
+  /** Everything solid, as {@code {minX, maxX, minY, maxY}}. */
+  public static List<double[]> getObstacleBoxes() {
+    return OBSTACLES.stream()
+        .map(o -> new double[] { o.centreX() - o.halfX(), o.centreX() + o.halfX(), o.centreY() - o.halfY(),
+            o.centreY() + o.halfY() })
+        .toList();
+  }
+
+  /** The ramps, as {@code {minX, maxX, minY, maxY}}. */
+  public static double[][] getBumpBoxes() {
+    return BUMPS;
   }
 
   /** Where the robot is in three dimensions, including its height and tilt. */
@@ -270,6 +289,7 @@ public final class SimField {
         hit = obstacle.name();
       }
     }
+    touching = againstWall || !hit.isEmpty();
     Logger.recordOutput("SimField/Against Obstacle", hit);
     Logger.recordOutput("SimField/Footprint Length", robot.halfLength() * 2);
   }

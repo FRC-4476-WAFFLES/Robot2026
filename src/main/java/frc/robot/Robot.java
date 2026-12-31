@@ -26,6 +26,7 @@ import frc.robot.data.Ports;
 import frc.robot.utils.sim.SimBattery;
 import frc.robot.utils.sim.SimField;
 import frc.robot.utils.sim.SimShooter;
+import frc.robot.drills.DrillSim;
 import frc.robot.data.Constants.CodeConstants;
 import frc.robot.data.Constants.Mode;
 import frc.robot.data.Constants.VisionConstants;
@@ -266,9 +267,16 @@ public class Robot extends LoggedRobot {
     // The command scheduler will automatically run the test commands
   }
 
+  private DrillSim drills;
+
   /** This function is called once when the robot is first started up. */
   @Override
-  public void simulationInit() {}
+  public void simulationInit() {
+    // Driver practice drills: ./gradlew simulateJava -Pdrills
+    if (Constants.getMode() == Mode.SIM && System.getenv("DRILLS") != null) {
+      drills = DrillSim.start(5890);
+    }
+  }
 
   /** This function is called periodically whilst in simulation. */
   @Override
@@ -290,6 +298,9 @@ public class Robot extends LoggedRobot {
     SimShooter.update();
     if (CodeConstants.USE_FUEL_SIMULATION) {
       FuelSim.getInstance().updateSim();
+    }
+    if (drills != null) {
+      drills.periodic();
     }
   }
 

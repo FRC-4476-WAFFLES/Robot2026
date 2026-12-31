@@ -150,7 +150,10 @@ test {
 // anyone remember to turn them off, skip registering them when a log has been
 // handed to us -- the same variable that puts the robot in REPLAY mode.
 // See the frc-log-replay skill.
-if ((System.getenv('AKIT_LOG_PATH') ?: '').isBlank()) {
+// -Pdrills starts the driver practice page instead of the sim GUI. Both extensions
+// below would overwrite the controller the page sends.
+def drills = project.hasProperty('drills')
+if (!drills && (System.getenv('AKIT_LOG_PATH') ?: '').isBlank()) {
     wpi.sim.addGui().defaultEnabled = true
     wpi.sim.addDriverstation()
 }
@@ -249,5 +252,8 @@ tasks.withType(JavaExec).configureEach {
     if (name.toLowerCase().contains('simulate')) {
         // simulateJava heap
         jvmArgs '-Xmx2G', '-Xms512M', '-XX:+UseG1GC', '-XX:MaxGCPauseMillis=10'
+        if (project.hasProperty('drills')) {
+            environment 'DRILLS', '1'
+        }
     }
 }

@@ -189,3 +189,6 @@ BuildConstants.java
 
 # Sim generated logs
 *.wpilog
+
+# Driver drill times, per computer
+drill-results.csv

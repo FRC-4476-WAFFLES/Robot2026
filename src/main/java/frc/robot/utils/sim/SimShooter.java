@@ -216,6 +216,13 @@ public final class SimShooter {
   private static java.lang.reflect.Field positionField;
   private static java.lang.reflect.Field velocityField;
   private static boolean reflectionUnavailable = false;
+  private static boolean pruneStopped = true;
+
+  /** Drills lay balls out on the floor to be picked up, so they must not be swept away. */
+  public static void setPruneStopped(boolean value) {
+    pruneStopped = value;
+  }
+
   private static double lastPrune = 0;
   private static int ballsInPlay = -1;
   /** How slowly a ball must be moving, in m/s, to count as finished. */
@@ -234,7 +241,7 @@ public final class SimShooter {
    * models worth anything.
    */
   private static void pruneStoppedBalls() {
-    if (reflectionUnavailable) {
+    if (reflectionUnavailable || !pruneStopped) {
       return;
     }
     double now = Timer.getTimestamp();

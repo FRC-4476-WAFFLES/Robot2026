@@ -1,6 +1,7 @@
 package frc.robot.utils.vendor;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -310,6 +311,10 @@ public class FuelSim {
    */
   public void clearFuel() {
     fuels.clear();
+  }
+
+  public List<Translation3d> getFuelPositions() {
+    return fuels.stream().map(fuel -> fuel.pos).toList();
   }
 
   /**
