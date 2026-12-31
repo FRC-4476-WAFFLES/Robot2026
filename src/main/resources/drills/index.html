@@ -9,7 +9,7 @@
   body { margin: 0; background: #111418; color: #e8eaed; display: flex; flex-wrap: wrap; gap: 16px; padding: 12px; }
   canvas { background: #1b2027; border-radius: 8px; height: calc(100vh - 24px); max-width: 100%; object-fit: contain; }
   main { flex: 1 1 320px; max-width: 520px; }
-  input, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #444c56; background: #222831; color: inherit; }
+  input, select, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #444c56; background: #222831; color: inherit; }
   button { cursor: pointer; }
   #clock { font-size: 56px; font-variant-numeric: tabular-nums; margin: 8px 0 0; }
   #status { min-height: 1.4em; font-size: 18px; }
@@ -25,6 +25,7 @@
 <main>
   <label>Driver <input id="driver" list="drivers" maxlength="24" placeholder="Your name"></label>
   <datalist id="drivers"></datalist>
+  <label>Side <select id="side"><option value="BLUE">Blue</option><option value="RED">Red</option></select></label>
   <button id="stop">Stop (Esc)</button>
   <p id="pad" role="status">No controller yet. Plug it in and press a button on it.</p>
   <p id="clock">0.00</p>
@@ -33,6 +34,13 @@
     <thead><tr><th>Drill</th><th>Score</th><th>Last runs (s)</th><th></th></tr></thead>
     <tbody id="skills"></tbody>
   </table>
+  <section id="last" hidden>
+    <h2 id="lastTitle"></h2>
+    <table>
+      <thead><tr><th>Stage</th><th>Time (s)</th><th>Your best</th><th>Lost</th><th>Contact (s)</th></tr></thead>
+      <tbody id="stages"></tbody>
+    </table>
+  </section>
   <p><small>Score is the target time divided by your last 3 runs, out of 100. The blue row is what to practice next.</small></p>
   <p><small>Same buttons as the robot: left stick drive, right stick turn, Start reset heading, A intake out or in,
     left trigger intake, right trigger shoot, bumpers per the robot code. A second controller is the operator's.</small></p>
@@ -83,6 +91,20 @@ function show() {
 
 async function loadResults() {
   const data = await (await fetch('/results?driver=' + encodeURIComponent($('driver').value))).json();
+  const run = data.lastRun;
+  $('last').hidden = !run?.stages.length;
+  if (run) {
+    $('lastTitle').textContent = `Last run: ${run.title}`;
+    const worst = Math.max(...run.stages.map(s => s.seconds - s.best));
+    $('stages').replaceChildren(...run.stages.map(s => {
+      const row = document.createElement('tr');
+      const lost = s.seconds - s.best;
+      if (lost > 0 && lost === worst) row.className = 'next';
+      [s.stage, s.seconds.toFixed(2), s.best.toFixed(2), '+' + lost.toFixed(2), s.penalty ? '+' + s.penalty : '']
+        .forEach(text => row.insertCell().textContent = text);
+      return row;
+    }));
+  }
   $('drivers').replaceChildren(...data.drivers.map(name => new Option(name)));
   $('skills').replaceChildren(...data.skills.map(s => {
     const row = document.createElement('tr');
@@ -100,14 +122,15 @@ async function loadResults() {
     button.onclick = () => {
       button.blur();
       localStorage.driver = $('driver').value;
-      post('/command', `start|${s.drill}|${$('driver').value}`);
+      localStorage.side = $('side').value;
+      post('/command', `start|${s.drill}|${$('side').value}|${$('driver').value}`);
     };
     row.insertCell().appendChild(button);
     return row;
   }));
 }
 
-// Your driver station is at the bottom: field +x is up the screen and +y is left.
+// Your driver station is at the bottom. On blue, field +x is up the screen and +y is left; red is turned right round.
 function draw() {
   if (!setup || !last.robot) return;
   const canvas = $('field'), c = canvas.getContext('2d'), s = 70;
@@ -115,7 +138,9 @@ function draw() {
   const box = ([x0, x1, y0, y1], color) => { c.fillStyle = color; c.fillRect(px(y1), py(x1), (y1 - y0) * s, (x1 - x0) * s); };
   const circle = (x, y, r, color) => { c.fillStyle = color; c.beginPath(); c.arc(px(y), py(x), r * s, 0, 7); c.fill(); };
   c.clearRect(0, 0, canvas.width, canvas.height);
-  box([0, 4.06, 0, setup.width], '#1d2d47');
+  c.save();
+  if (last.red) { c.translate(canvas.width, canvas.height); c.rotate(Math.PI); }
+  box(last.red ? [setup.length - 4.06, setup.length, 0, setup.width] : [0, 4.06, 0, setup.width], last.red ? '#472126' : '#1d2d47');
   box([setup.length / 2 - 0.03, setup.length / 2 + 0.03, 0, setup.width], '#3a424c');
   setup.bumps.forEach(b => box(b, '#6b5a2e'));
   setup.obstacles.forEach(b => box(b, '#8a939e'));
@@ -131,12 +156,14 @@ function draw() {
   c.fillRect(-0.4 * s, -(last.intakeOut ? 0.75 : 0.45) * s, 0.8 * s, (last.intakeOut ? 0.3 : 0.1) * s);
   c.restore();
   if (last.defender) circle(last.defender[0], last.defender[1], last.defender[2], '#d9534f');
+  c.restore();
 }
 
 (async () => {
   setup = await (await fetch('/setup')).json();
   Object.assign($('field'), { width: setup.width * 70, height: setup.length * 70 });
   $('driver').value = localStorage.driver || '';
+  $('side').value = localStorage.side || 'BLUE';
   // Not onchange: that fires on the click into Start and replaces the button before the click lands.
   $('driver').oninput = loadResults;
   $('stop').onclick = () => post('/command', 'stop');

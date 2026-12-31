@@ -27,12 +27,16 @@ Timed drills for driving Leo at home. It's our real robot code running in the si
 
 2. When it's running, open http://localhost:5890 in Chrome or Edge.
 3. Plug in the controller and press any button on it.
-4. Type your name and hit Start on a drill. Keep the tab in front or the robot stops.
+4. Type your name, pick the side you're playing and hit Start on a drill. Keep the tab in front or the robot stops.
 5. Ctrl+C in the terminal when you're done.
 
 The blue row in the table is what to practice next. Drills you haven't run come first, then your weakest one.
 
+After a run, the page lists each stage: how long it took, your best at it, and any contact penalty on its own. The highlighted stage is where you lost the most time.
+
 ## Good to know
+
+- There's no climb or tower drill, because the robot has no climber.
 
 - Times are saved to `drill-results.csv` in the repo folder, per computer. It isn't committed, so copy it off if you want to compare drivers.
 - The target times are guesses. Once we have real times, change them in [Drill.java](../src/main/java/frc/robot/drills/Drill.java).

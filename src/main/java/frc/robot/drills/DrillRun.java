@@ -1,5 +1,8 @@
 package frc.robot.drills;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import edu.wpi.first.math.geometry.Translation2d;
 
 /** One attempt at a drill. Knows nothing about the simulator: it is told what happened each loop. */
@@ -13,15 +16,28 @@ public final class DrillRun {
   private static final double CONTACT_PENALTY = 2;
   private static final double DEFENDER_PENALTY = 3;
 
+  /** A robot further out than this is passing, not shooting at the hub. */
+  private static final double PASSING_LINE_X = 5.2;
+
+  /** How long one stage took, and the contact penalties picked up during it. */
+  public record Split(
+      double seconds,
+      double penalty
+  ) {}
+
   /**
+   * Positions are as a blue driver sees them.
+   *
    * @param fuel balls collected since the robot booted
    * @param scored balls in the hub since the robot booted
+   * @param landed balls in your own alliance zone right now
    */
   public record Frame(
       Translation2d robot,
       Translation2d velocity,
       int fuel,
       int scored,
+      int landed,
       boolean touching
   ) {}
 
@@ -33,6 +49,10 @@ public final class DrillRun {
   private boolean wasTouching = false;
   private int lastFuel = -1;
   private int lastScored = -1;
+  private int lastLanded = 0;
+  private double stageSeconds = 0;
+  private double stagePenalty = 0;
+  private final List<Split> splits = new ArrayList<>();
   private Translation2d defender;
   private double stunned = 1;
 
@@ -48,6 +68,8 @@ public final class DrillRun {
     boolean first = lastFuel < 0;
     int newFuel = first ? 0 : frame.fuel() - lastFuel;
     int newScored = first ? 0 : frame.scored() - lastScored;
+    int newLanded = first ? 0 : Math.max(0, frame.landed() - lastLanded);
+    lastLanded = frame.landed();
     lastFuel = frame.fuel();
     lastScored = frame.scored();
     if (done()) {
@@ -76,8 +98,16 @@ public final class DrillRun {
         progress += newScored;
       }
       complete = progress >= score.count();
+    } else if (current instanceof Drill.Stage.Pass pass) {
+      if (frame.robot().getX() > PASSING_LINE_X) {
+        progress += newLanded;
+      }
+      complete = progress >= pass.count();
     }
     if (complete) {
+      splits.add(new Split(seconds - stageSeconds, penalty - stagePenalty));
+      stageSeconds = seconds;
+      stagePenalty = penalty;
       stage++;
       progress = 0;
     }
@@ -115,7 +145,20 @@ public final class DrillRun {
     if (current instanceof Drill.Stage.Score score) {
       return (score.minSpeed() > 0 ? "Score while moving: " : "Score in the hub: ") + progress + " / " + score.count();
     }
-    return done() ? "Done" : "Gate " + (stage + 1) + " / " + drill.stages.size();
+    if (current instanceof Drill.Stage.Pass pass) {
+      return "Pass to your side: " + progress + " / " + pass.count();
+    }
+    if (done()) {
+      return "Done";
+    }
+    return drill.stages.stream().allMatch(s -> s instanceof Drill.Stage.Gate)
+        ? "Gate " + (stage + 1) + " / " + drill.stages.size()
+        : "Drive to the green circle";
+  }
+
+  /** The finished stages, in order. */
+  public List<Split> splits() {
+    return List.copyOf(splits);
   }
 
   public double seconds() {
