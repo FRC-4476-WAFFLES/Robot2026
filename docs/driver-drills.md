@@ -6,11 +6,25 @@ Timed drills for driving Leo at home. It's our real robot code running in the si
 
 1. Install [WPILib 2026](https://docs.wpilib.org/en/stable/docs/zero-to-robot/step-2/wpilib-setup.html).
 2. Clone this repo.
-3. Mac or Linux only: change `org.gradle.java.home` in `gradle.properties` to where WPILib put its JDK (usually `~/wpilib/2026/jdk`). Don't commit that change.
 
 ## Every time
 
-1. In the repo folder run `.\gradlew.bat simulateJava -Pdrills` (`./gradlew simulateJava -Pdrills` on Mac or Linux). The first time takes a few minutes and needs internet.
+1. Open a terminal in the repo folder and run the two lines for your laptop. They point the build at the Java that came with WPILib. The first time takes a few minutes and needs internet.
+
+   Windows (PowerShell):
+
+   ```powershell
+   $env:JAVA_HOME = "C:\Users\Public\wpilib\2026\jdk"
+   .\gradlew.bat simulateJava -Pdrills "-Dorg.gradle.java.home=$env:JAVA_HOME"
+   ```
+
+   Mac or Linux:
+
+   ```bash
+   export JAVA_HOME="$HOME/wpilib/2026/jdk"
+   ./gradlew simulateJava -Pdrills -Dorg.gradle.java.home="$JAVA_HOME"
+   ```
+
 2. When it's running, open http://localhost:5890 in Chrome or Edge.
 3. Plug in the controller and press any button on it.
 4. Type your name and hit Start on a drill. Keep the tab in front or the robot stops.

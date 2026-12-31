@@ -16,6 +16,7 @@ import frc.robot.RobotContainer;
 import frc.robot.SimHarness;
 import frc.robot.utils.sim.SimField;
 import frc.robot.utils.sim.SimRobot;
+import frc.robot.utils.vendor.FuelSim;
 
 /** The page's requests in, the real robot code driving, a saved time out. */
 class DrillSimTest {
@@ -76,9 +77,16 @@ class DrillSimTest {
     // The intake is still out, so driving into the pickup cluster collects from it.
     int before = RobotContainer.simState.getFuelCount();
     post(sim, "/command", "start|PICKUP|Test Driver");
-    run(sim, idle, 3.2);
+    run(sim, idle, 0.1);
+    assertEquals(12, FuelSim.getInstance().getFuelPositions().size(), "balls show during the countdown");
+    run(sim, idle, 3.1);
     run(sim, "0,-0.5,1,0,0,0;0;-1", 3);
     assertTrue(RobotContainer.simState.getFuelCount() > before, "nothing was picked up");
+    // A later collect stage replaces the earlier pile.
+    DrillSim.layOut(Drill.CYCLE.stages.get(0));
+    DrillSim.layOut(Drill.CYCLE.stages.get(2));
+    assertEquals(12, FuelSim.getInstance().getFuelPositions().size());
+    assertTrue(FuelSim.getInstance().getFuelPositions().stream().allMatch(p -> p.getY() > 4));
     sim.stop();
   }
 }

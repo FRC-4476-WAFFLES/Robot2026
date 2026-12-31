@@ -137,7 +137,8 @@ function draw() {
   setup = await (await fetch('/setup')).json();
   Object.assign($('field'), { width: setup.width * 70, height: setup.length * 70 });
   $('driver').value = localStorage.driver || '';
-  $('driver').onchange = loadResults;
+  // Not onchange: that fires on the click into Start and replaces the button before the click lands.
+  $('driver').oninput = loadResults;
   $('stop').onclick = () => post('/command', 'stop');
   addEventListener('keydown', e => { if (e.key === 'Escape') post('/command', 'stop'); });
   await loadResults();

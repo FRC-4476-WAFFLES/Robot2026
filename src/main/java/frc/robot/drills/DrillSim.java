@@ -81,7 +81,6 @@ public final class DrillSim {
     }
     server.createContext("/", this::handle);
     server.start();
-    SimShooter.setPruneStopped(false);
     for (int joystick = 0; joystick < 2; joystick++) {
       DriverStationSim.setJoystickIsXbox(joystick, true);
       DriverStationSim.setJoystickAxisCount(joystick, 6);
@@ -97,6 +96,7 @@ public final class DrillSim {
 
   void stop() {
     server.stop(0);
+    SimShooter.setPruneStopped(true);
   }
 
   /** Call once a loop, after the simulated field has moved. */
@@ -121,6 +121,8 @@ public final class DrillSim {
     if (run != null) {
       advance(dt);
     }
+    // A run's balls lie still until picked up, so they are only swept between runs.
+    SimShooter.setPruneStopped(run == null);
 
     // Controls stay released during the countdown, so nobody gets a head start.
     boolean locked = !connected || (run != null && countdown > 0);
@@ -144,10 +146,8 @@ public final class DrillSim {
     DrillRun.Frame frame = new DrillRun.Frame(SimRobot.getPose().getTranslation(), SimRobot.getVelocity(),
         RobotContainer.simState.getFuelCount(),
         FuelSim.Hub.BLUE_HUB.getScore(), SimField.isTouching());
-    if (run.update(dt, frame) && run.stage() instanceof Drill.Stage.Collect collect) {
-      for (Translation2d ball : collect.spawn()) {
-        FuelSim.getInstance().spawnFuel(new Translation3d(ball.getX(), ball.getY(), 0.075), Translation3d.kZero);
-      }
+    if (run.update(dt, frame)) {
+      layOut(run.stage());
     }
     if (run.done()) {
       results.add(driver, run.drill, run.seconds(), run.penalty());
@@ -156,6 +156,16 @@ public final class DrillSim {
     } else if (run.seconds() > GIVE_UP_SECONDS) {
       message = "Stopped after 3 minutes. Not saved.";
       run = null;
+    }
+  }
+
+  /** Puts down a collect stage's balls, sweeping up the last pile so it can't count again. */
+  static void layOut(Drill.Stage stage) {
+    if (stage instanceof Drill.Stage.Collect collect) {
+      FuelSim.getInstance().clearFuel();
+      for (Translation2d ball : collect.spawn()) {
+        FuelSim.getInstance().spawnFuel(new Translation3d(ball.getX(), ball.getY(), 0.075), Translation3d.kZero);
+      }
     }
   }
 
@@ -183,6 +193,7 @@ public final class DrillSim {
     countdown = COUNTDOWN_SECONDS;
     message = "";
     FuelSim.getInstance().clearFuel();
+    layOut(run.stage());
     RobotContainer.drive.setPose(drill.start);
   }
 
